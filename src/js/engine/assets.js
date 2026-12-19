@@ -20,7 +20,7 @@ export const SPRITE_SETS = [
     spriteWidth: 20,
     spriteHeight: 20,
     sound: "assets/sounds/chicken.m4a",
-    spriteSheet: "assets/sprites/chickens/chicken.png",
+    spriteSheet: "assets/sprites/chickens/chicken_warm.png",
     animations: {
       idle: { row: 0, frames: 1 },
       glide: { row: 1, frames: 2 },
@@ -35,7 +35,7 @@ export const SPRITE_SETS = [
     spriteWidth: 20,
     spriteHeight: 20,
     sound: "assets/sounds/rooster.m4a",
-    spriteSheet: "assets/sprites/chickens/imro.png",
+    spriteSheet: "assets/sprites/chickens/imro_warm.png",
     animations: {
       idle: { row: 0, frames: 1 },
       glide: { row: 1, frames: 2 },
@@ -50,7 +50,7 @@ export const SPRITE_SETS = [
     spriteWidth: 20,
     spriteHeight: 20,
     sound: "assets/sounds/chicken.m4a",
-    spriteSheet: "assets/sprites/chickens/chicken2.png",
+    spriteSheet: "assets/sprites/chickens/chicken2_warm.png",
     animations: {
       idle: { row: 0, frames: 1 },
       glide: { row: 1, frames: 2 },
@@ -65,7 +65,7 @@ export const SPRITE_SETS = [
     spriteWidth: 20,
     spriteHeight: 20,
     sound: "assets/sounds/chicken.m4a",
-    spriteSheet: "assets/sprites/chickens/chicken3.png",
+    spriteSheet: "assets/sprites/chickens/chicken3_warm.png",
     animations: {
       idle: { row: 0, frames: 1 },
       glide: { row: 1, frames: 2 },
@@ -80,31 +80,25 @@ export const SPRITE_SETS = [
  * @returns {Promise<{spriteSets: Object, environment: Object}>}
  */
 export async function loadAssets() {
-  const setEntries = await Promise.all(
-    SPRITE_SETS.map(async (set) => {
-      const spriteSheet = await loadImage(set.spriteSheet);
-      const cluckSound = set.sound ? new Audio(set.sound) : null;
-      return [set.name, {
-        spriteSheet,
-        animations: set.animations,
-        spriteWidth: set.spriteWidth,
-        spriteHeight: set.spriteHeight,
-        cluckSound,
-      }];
-    }),
-  );
-
-  const spriteSets = Object.fromEntries(setEntries);
-
-  // const [groundTileset, groundEdgeTileset, fenceSlim, fenceWide] = await Promise.all([
-  const [groundTileset, groundEdgeTileset, fenceWide] = await Promise.all([
-    loadImage("assets/sprites/tilesets/ground.png"),
-    loadImage("assets/sprites/tilesets/ground_edge.png"),
-    // loadImage("assets/sprites/tilesets/fence_slim.png"),
-    loadImage("assets/sprites/tilesets/fence_wide.png"),
+  const loadScenery = (name) => loadImage(`assets/sprites/scenery/farm/${name}.png`);
+  const [setEntries, cloudSheet, sky, trees, house, hay, hills, groundRows] = await Promise.all([
+    Promise.all(SPRITE_SETS.map(async (set) => [set.name, {
+      spriteSheet: await loadImage(set.spriteSheet),
+      animations: set.animations,
+      spriteWidth: set.spriteWidth,
+      spriteHeight: set.spriteHeight,
+      cluckSound: set.sound ? new Audio(set.sound) : null,
+    }])),
+    loadImage("assets/sprites/clouds/clouds_warm.png"),
+    loadScenery("sky"),
+    loadScenery("trees"),
+    loadScenery("house"),
+    loadScenery("hay"),
+    Promise.all(["hills_far", "hills_near"].map(loadScenery)),
+    // one tileset per row of ground, back to front
+    Promise.all(["ground_edge", "path_top", "path_bottom", "ground_front"].map(loadScenery)),
   ]);
 
-  const cloudSheet = await loadImage("assets/sprites/clouds/clouds.png");
   const cloudH = 16, cloudW = 48;
   const cloudCount = cloudSheet.height / cloudH;
   const clouds = [];
@@ -127,13 +121,7 @@ export async function loadAssets() {
   }
 
   return {
-    spriteSets,
-    // environment: { clouds, groundTileset, groundEdgeTileset, obstacles: [fenceSlim, fenceWide] },
-    environment: {
-      clouds,
-      groundTileset,
-      groundEdgeTileset,
-      obstacles: [fenceWide],
-    },
+    spriteSets: Object.fromEntries(setEntries),
+    environment: { sky, hills, trees, house, groundRows, clouds, obstacles: [hay] },
   };
 }

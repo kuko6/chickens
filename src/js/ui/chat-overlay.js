@@ -1,3 +1,6 @@
+import { FONT } from "../palette.js";
+import { BOX_CSS } from "./box-style.js";
+
 export class ChatOverlay {
   /**
    * @param {HTMLCanvasElement} canvas
@@ -18,6 +21,7 @@ export class ChatOverlay {
     this.input.maxLength = 50;
     this.input.placeholder = "say something...";
     this.input.style.cssText = `
+      ${BOX_CSS}
       display: none;
       position: absolute;
       bottom: 12px;
@@ -25,12 +29,7 @@ export class ChatOverlay {
       transform: translateX(-50%);
       width: 260px;
       padding: 5px 8px;
-      font-family: 'DepartureMono', monospace;
-      font-size: 10px;
-      color: #272744;
-      background: rgba(255, 255, 255, 0.92);
-      border: 1px solid #272744;
-      border-radius: 4px;
+      font: 11px ${FONT};
       outline: none;
       box-sizing: border-box;
       z-index: 10;

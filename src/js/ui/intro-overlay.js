@@ -1,9 +1,13 @@
+import { ACCENT, FONT, INK, MUTED, PAPER, TEXT } from "../palette.js";
+import { BOX_CSS } from "./box-style.js";
+
 export class IntroOverlay {
   /**
    * @param {HTMLCanvasElement} canvas
+   * @param {Object} spriteSets
    * @param {(name: string, lobbyCode: string) => Promise<void>} onJoin
    */
-  constructor(canvas, onJoin, initialLobbyCode = "") {
+  constructor(canvas, spriteSets, onJoin, initialLobbyCode = "") {
     const host = canvas.parentElement;
     if (!host) throw new Error("Canvas must be mounted before creating overlay.");
     if (getComputedStyle(host).position === "static") host.style.position = "relative";
@@ -16,7 +20,7 @@ export class IntroOverlay {
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      font-family: 'DepartureMono', monospace;
+      font-family: ${FONT};
       z-index: 5;
     `;
 
@@ -29,8 +33,6 @@ export class IntroOverlay {
     `;
 
     const spriteSize = 20;
-    const runRow = 3;
-    const runFrames = 2;
     const scale = 3;
     const icon = document.createElement("canvas");
     icon.width = spriteSize * scale;
@@ -41,52 +43,47 @@ export class IntroOverlay {
       image-rendering: pixelated;
       image-rendering: crisp-edges;
     `;
-    const spriteImg = new Image();
-    spriteImg.src = "assets/sprites/chickens/chicken.png";
+    let set = spriteSets.default;
 
     const imroEdition = document.createElement("div");
     imroEdition.textContent = "imro edition";
     imroEdition.style.cssText = `
       font-size: 13px;
-      color: #272744;
+      color: ${TEXT};
       opacity: 0;
       margin-top: -36px;
       margin-bottom: 24px;
       transition: opacity 0.3s;
     `;
 
-    let currentSpriteSrc = spriteImg.src;
     const updateSprite = () => {
       const code = lobbyInput.value.trim().toLowerCase();
       const isImro = code === "imro";
-      const nextSrc = isImro ? "assets/sprites/chickens/imro.png" : "assets/sprites/chickens/chicken.png";
-      if (currentSpriteSrc !== nextSrc) {
-        currentSpriteSrc = nextSrc;
-        spriteImg.src = nextSrc;
-      }
+      set = isImro ? spriteSets.imro : spriteSets.default;
       imroEdition.style.opacity = isImro ? "1" : "0";
     };
 
     let frame = 0;
     const drawFrame = () => {
       const iconCtx = icon.getContext("2d");
+      const { row, frames } = set.animations.run;
       iconCtx.clearRect(0, 0, icon.width, icon.height);
       iconCtx.imageSmoothingEnabled = false;
       iconCtx.drawImage(
-        spriteImg,
-        frame * spriteSize, runRow * spriteSize, spriteSize, spriteSize,
+        set.spriteSheet,
+        frame * spriteSize, row * spriteSize, spriteSize, spriteSize,
         0, 0, spriteSize * scale, spriteSize * scale,
       );
-      frame = (frame + 1) % runFrames;
+      frame = (frame + 1) % frames;
     };
-    spriteImg.onload = () => drawFrame();
+    drawFrame();
     this._runInterval = setInterval(drawFrame, 150);
 
     const title = document.createElement("div");
     title.textContent = "ChickenRun";
     title.style.cssText = `
-      font-size: 42px;
-      color: #272744;
+      font: 42px ${FONT};
+      color: ${TEXT};
     `;
 
     titleRow.appendChild(title);
@@ -170,20 +167,16 @@ export class IntroOverlay {
     input.autocomplete = "off";
     input.spellcheck = false;
     input.style.cssText = `
-      font-family: 'DepartureMono', monospace;
-      font-size: 16px;
+      ${BOX_CSS}
+      font: 16px ${FONT};
       padding: 8px 12px;
-      border: 2px solid #272744;
-      background: rgba(255, 255, 255, 1);
-      color: #272744;
       width: 140px;
       text-align: center;
       text-transform: lowercase;
       outline: none;
-      border-radius: 0;
     `;
     const style = document.createElement("style");
-    style.textContent = `input::placeholder { color: #aaa; }`;
+    style.textContent = `input::placeholder { color: ${MUTED}; }`;
     if (!document.querySelector("style[data-intro-placeholder]")) {
       style.setAttribute("data-intro-placeholder", "");
       document.head.appendChild(style);
@@ -203,23 +196,19 @@ export class IntroOverlay {
     btn.type = "button";
     btn.textContent = text;
     btn.style.cssText = `
-      font-family: 'DepartureMono', monospace;
-      font-size: 16px;
+      ${BOX_CSS}
+      font: 16px ${FONT};
       padding: 8px 20px;
-      border: 2px solid #272744;
-      background: rgba(255, 255, 255, 1);
-      color: #272744;
+      background: ${ACCENT};
+      box-shadow: 0 3px 0 ${INK};
       cursor: pointer;
       white-space: nowrap;
-      border-radius: 0;
     `;
     btn.addEventListener("mouseenter", () => {
-      btn.style.background = "#272744";
-      btn.style.color = "#fff";
+      btn.style.background = PAPER;
     });
     btn.addEventListener("mouseleave", () => {
-      btn.style.background = "rgba(255, 255, 255, 1)";
-      btn.style.color = "#272744";
+      btn.style.background = ACCENT;
     });
     return btn;
   }

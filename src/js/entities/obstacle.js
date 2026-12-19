@@ -1,8 +1,9 @@
 import { CHICKEN_MOVEMENT_SCALE } from "./chicken-scale.js";
+import { SHADOW } from "../palette.js";
 import { createTileRenderer } from "../engine/tile-renderer.js";
 
 /**
- * Fence obstacle built from a tileset (16x64: 4 tiles of 16x16 stacked).
+ * Obstacle built from a tileset (64x16: 4 tiles of 16x16) stacked across the field.
  * Tile 0 = top edge, tiles 1-2 = random middle, tile 3 = bottom edge.
  * Supports multiple vertical segments for variant obstacles (holes, short fences).
  */
@@ -10,7 +11,7 @@ export class Obstacle {
   /**
    * @param {number} x — world x position
    * @param {number} y — top y position (horizonY)
-   * @param {HTMLImageElement} tileset — fence tileset (16x64)
+   * @param {HTMLImageElement} tileset - obstacle tileset (64x16)
    * @param {number} scale — tile scale (matches ground)
    * @param {number} tileSize — base tile size (16)
    * @param {{ startRow: number, tiles: number[] }[]} segments — vertical segments
@@ -35,6 +36,10 @@ export class Obstacle {
     const { tileset, tileSize, drawSize } = this;
 
     ctx.save();
+    ctx.fillStyle = SHADOW;
+    for (const seg of this.segments) {
+      ctx.fillRect(screenX - 9, this.y + seg.startRow * drawSize + 9, 12, seg.tiles.length * drawSize - 6);
+    }
     const drawTile = createTileRenderer(ctx);
     for (const seg of this.segments) {
       for (let i = 0; i < seg.tiles.length; i++) {

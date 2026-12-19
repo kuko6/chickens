@@ -28,9 +28,9 @@ export class NetworkSync {
 
     this.network.onChat = (id, text) => {
       if (id === this.network.id) {
-        this.localChicken?.addChatMessage(text);
+        this.localChicken?.chat.say(text);
       } else {
-        this.remoteChickens.get(id)?.addChatMessage(text);
+        this.remoteChickens.get(id)?.chat.say(text);
       }
     };
 
@@ -137,6 +137,14 @@ export class NetworkSync {
       if (state) remote.applyState(state);
       remote.interpolate();
     }
+  }
+
+  /**
+   * @param {string} id
+   * @returns {{total: number, lastRun: number}}
+   */
+  getScore(id) {
+    return this.scores.get(id) ?? { total: 0, lastRun: 0 };
   }
 
   /** @returns {RemoteChicken[]} */

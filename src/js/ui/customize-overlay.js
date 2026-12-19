@@ -1,5 +1,7 @@
-import { TINT_COLORS } from "../entities/tints.js";
+import { TINT_COLORS, drawTintedSprite } from "../entities/tints.js";
 import { SPRITE_SETS } from "../engine/assets.js";
+import { FONT, INK, MUTED } from "../palette.js";
+import { BOX_CSS } from "./box-style.js";
 
 const ICON_SIZE = 20;
 const ICON_MARGIN = 10;
@@ -50,7 +52,7 @@ export class CustomizeOverlay {
       position: absolute;
       inset: 0;
       pointer-events: none;
-      font-family: 'DepartureMono', monospace;
+      font-family: ${FONT};
       z-index: 5;
     `;
 
@@ -60,7 +62,7 @@ export class CustomizeOverlay {
       position: absolute;
       top: ${ICON_MARGIN}px;
       right: ${ICON_MARGIN}px;
-      color: #272744;
+      color: ${INK};
       cursor: pointer;
       pointer-events: auto;
       user-select: none;
@@ -76,9 +78,7 @@ export class CustomizeOverlay {
       top: ${2*ICON_MARGIN + ICON_SIZE}px;
       right: ${ICON_MARGIN}px;
       width: ${PANEL_WIDTH}px;
-      border: 2px solid #272744;
-      border-radius: 8px;
-      background: rgba(255, 255, 255, 0.96);
+      ${BOX_CSS}
       box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
       padding: 10px 12px 12px;
       pointer-events: auto;
@@ -93,12 +93,12 @@ export class CustomizeOverlay {
     this.nameInput.maxLength = 20;
     this.nameInput.placeholder = "Name...";
     this.nameInput.style.cssText = `
+      ${BOX_CSS}
+      background: #ffffff;
       width: 100%;
       box-sizing: border-box;
-      border: 2px solid #272744;
-      border-radius: 4px;
       padding: 4px 6px;
-      font-size: 13px;
+      font: 13px ${FONT};
       outline: none;
       margin-bottom: 10px;
     `;
@@ -126,74 +126,14 @@ export class CustomizeOverlay {
     const availableSets = this.isImroLobby ? IMRO_SPRITE_SETS : DEFAULT_SPRITE_SETS;
     const tintBaseSet = availableSets.find((s) => s.name === (this.isImroLobby ? "imro" : "default"));
     const tintBaseSetName = tintBaseSet?.name ?? "default";
-    for (let i = 0; i < TINT_COLORS.length; i++) {
-      const swatch = document.createElement("button");
-      swatch.type = "button";
-      swatch.style.cssText = `
-        border: 2px solid #9aa4b8;
-        border-radius: 6px;
-        background: #f5f8ff;
-        padding: 2px;
-        cursor: pointer;
-        width: 26px;
-        height: 26px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-      `;
-      swatch.addEventListener("click", () => {
-        this.appearance.spriteSetName = tintBaseSetName;
-        this.appearance.colorIndex = i;
-        this.syncStyleSelection();
-        this.emitChange();
-      });
-
-      const preview = document.createElement("canvas");
-      preview.width = 20;
-      preview.height = 20;
-      preview.style.cssText = "image-rendering: pixelated; image-rendering: crisp-edges;";
-      if (tintBaseSet) {
-        this.drawTintedSpritePreview(preview, tintBaseSet, TINT_COLORS[i]);
-      }
-
-      swatch.appendChild(preview);
-      styleRow.appendChild(swatch);
-      this.styleButtons.push({ el: swatch, styleIndex: i });
-    }
+    TINT_COLORS.forEach((tint, i) => {
+      styleRow.appendChild(this.makeSwatch(tintBaseSetName, i, tint, i));
+    });
 
     // extra sprite set options — non-tinted variants (hidden in imro lobby)
     if (!this.isImroLobby) {
       availableSets.filter((s) => s.name !== "default").forEach((extraSet, idx) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.style.cssText = `
-          border: 2px solid #9aa4b8;
-          border-radius: 4px;
-          background: #f5f8ff;
-          padding: 2px;
-          cursor: pointer;
-          width: 26px;
-          height: 26px;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-        `;
-        btn.addEventListener("click", () => {
-          this.appearance.spriteSetName = extraSet.name;
-          this.appearance.colorIndex = 0;
-          this.syncStyleSelection();
-          this.emitChange();
-        });
-
-        const preview = document.createElement("canvas");
-        preview.width = 20;
-        preview.height = 20;
-        preview.style.cssText = "image-rendering: pixelated; image-rendering: crisp-edges;";
-        this.drawSpritePreview(preview, extraSet);
-
-        btn.appendChild(preview);
-        styleRow.appendChild(btn);
-        this.styleButtons.push({ el: btn, styleIndex: TINT_COLORS.length + idx });
+        styleRow.appendChild(this.makeSwatch(extraSet.name, 0, null, TINT_COLORS.length + idx));
       });
     }
 
@@ -225,50 +165,52 @@ export class CustomizeOverlay {
     el.style.cssText = `
       font-size: 12px;
       font-weight: 700;
-      color: #272744;
+      color: ${INK};
       margin: 0 0 6px;
     `;
     return el;
   }
 
   /**
-   * @param {HTMLCanvasElement} canvas
-   * @param {{name: string, spriteWidth: number, spriteHeight: number}} set
-   */
-  drawSpritePreview(canvas, set) {
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    const setData = this.assets.spriteSets[set.name];
-    if (!setData?.spriteSheet) return;
-
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(setData.spriteSheet, 0, 0, set.spriteWidth, set.spriteHeight, 0, 0, canvas.width, canvas.height);
-  }
-
-  /**
-   * @param {HTMLCanvasElement} canvas
-   * @param {{name: string, spriteWidth: number, spriteHeight: number}} set
+   * Button that picks one look for the chicken.
+   * @param {string} spriteSetName
+   * @param {number} colorIndex
    * @param {string | null} tint
+   * @param {number} styleIndex
+   * @returns {HTMLButtonElement}
    */
-  drawTintedSpritePreview(canvas, set, tint) {
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+  makeSwatch(spriteSetName, colorIndex, tint, styleIndex) {
+    const swatch = document.createElement("button");
+    swatch.type = "button";
+    swatch.style.cssText = `
+      ${BOX_CSS}
+      border-color: ${MUTED};
+      background: #ffffff;
+      padding: 2px;
+      cursor: pointer;
+      width: 26px;
+      height: 26px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    `;
+    swatch.addEventListener("click", () => {
+      this.appearance.spriteSetName = spriteSetName;
+      this.appearance.colorIndex = colorIndex;
+      this.syncStyleSelection();
+      this.emitChange();
+    });
 
-    const setData = this.assets.spriteSets[set.name];
-    if (!setData?.spriteSheet) return;
+    const preview = document.createElement("canvas");
+    preview.width = 20;
+    preview.height = 20;
+    preview.style.cssText = "image-rendering: pixelated; image-rendering: crisp-edges;";
+    const { spriteSheet, spriteWidth, spriteHeight } = this.assets.spriteSets[spriteSetName];
+    drawTintedSprite(preview.getContext("2d"), spriteSheet, 0, 0, spriteWidth, spriteHeight, 0, 0, 20, 20, true, tint);
 
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(setData.spriteSheet, 0, 0, set.spriteWidth, set.spriteHeight, 0, 0, canvas.width, canvas.height);
-
-    if (tint) {
-      ctx.globalCompositeOperation = "source-atop";
-      ctx.fillStyle = tint;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.globalCompositeOperation = "source-over";
-    }
+    swatch.appendChild(preview);
+    this.styleButtons.push({ el: swatch, styleIndex });
+    return swatch;
   }
 
   /** Notify caller that appearance has changed. */
@@ -289,7 +231,7 @@ export class CustomizeOverlay {
     const active = this.activeStyleIndex;
     for (const { el, styleIndex } of this.styleButtons) {
       const selected = styleIndex === active;
-      el.style.borderColor = selected ? "#272744" : "#9aa4b8";
+      el.style.borderColor = selected ? INK : MUTED;
       el.style.transform = selected ? "scale(1.08)" : "scale(1)";
     }
   }

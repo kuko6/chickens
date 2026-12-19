@@ -3,8 +3,7 @@ import { InputManager } from "./engine/input.js";
 import { NetworkManager } from "./engine/network.js";
 import { GameLoop } from "./engine/game-loop.js";
 import { IntroScene, applyEasterEggs } from "./scenes/intro-scene.js";
-import { CloudLayer } from "./scenes/cloud-layer.js";
-import { SeededRandom } from "./engine/seeded-random.js";
+import { World } from "./scenes/world.js";
 import { NetworkSync } from "./engine/network-sync.js";
 import { configureViewport } from "./engine/viewport.js";
 
@@ -22,16 +21,14 @@ const lobbyId = window.location.pathname.slice(1);
 const network = new NetworkManager();
 
 const mapSeed = Math.floor(Math.random() * 0x7fffffff);
-const rng = new SeededRandom(mapSeed);
+const world = new World(mapSeed, viewport, assets.environment);
 
-const cloudLayer = new CloudLayer(viewport.width, assets.environment.clouds, rng);
-const horizonY = 208; // ground starts here (400 - 208 = 192 = 4 rows of 48px tiles)
-
+const showRaceNames = false; // kept between races until the page reloads
 const appearance = { spriteSetName: "default", colorIndex: 0, name: "" };
 applyEasterEggs(appearance, "", lobbyId);
 
 const networkSync = new NetworkSync(network, assets);
-const sceneContext = { canvas, ctx, viewport, assets, input, network, networkSync, switchScene, cloudLayer, rng, horizonY, appearance, lobbyId };
+const sceneContext = { canvas, ctx, viewport, assets, input, network, networkSync, switchScene, world, appearance, showRaceNames, lobbyId };
 
 let currentScene = null;
 function switchScene(scene) {
