@@ -12,6 +12,18 @@ function loadImage(src) {
   });
 }
 
+// every sprite sheet has the same layout
+const ANIMATIONS = {
+  idle: { row: 0, frames: 1 },
+  glide: { row: 1, frames: 2 },
+  jump: { row: 2, frames: 1 },
+  run: { row: 3, frames: 2 },
+};
+
+// calls are the start and end of the loud parts of the sound, in 60 FPS ticks
+const HEN_CLUCK = { sound: "assets/sounds/chicken.m4a", calls: [[7, 12], [16, 28]] };
+const ROOSTER_CLUCK = { sound: "assets/sounds/rooster.m4a", calls: [[4, 18], [27, 114], [118, 144]] };
+
 /** Sprite set definitions */
 export const SPRITE_SETS = [
   {
@@ -19,60 +31,40 @@ export const SPRITE_SETS = [
     label: "Chicken",
     spriteWidth: 20,
     spriteHeight: 20,
-    sound: "assets/sounds/chicken.m4a",
+    cluck: HEN_CLUCK,
     spriteSheet: "assets/sprites/chickens/chicken_warm.png",
-    animations: {
-      idle: { row: 0, frames: 1 },
-      glide: { row: 1, frames: 2 },
-      jump: { row: 2, frames: 1 },
-      run: { row: 3, frames: 2 },
-      cluck: { row: 4, frames: 4 },
-    },
+    featherColors: ["#fffaf0", "#f0e2cf"],
+    animations: ANIMATIONS,
   },
   {
     name: "imro",
     label: "Imro",
     spriteWidth: 20,
     spriteHeight: 20,
-    sound: "assets/sounds/rooster.m4a",
+    cluck: ROOSTER_CLUCK,
     spriteSheet: "assets/sprites/chickens/imro_warm.png",
-    animations: {
-      idle: { row: 0, frames: 1 },
-      glide: { row: 1, frames: 2 },
-      jump: { row: 2, frames: 1 },
-      run: { row: 3, frames: 2 },
-      cluck: { row: 4, frames: 4 },
-    },
+    featherColors: ["#1f3d2a", "#8a3f1e", "#c56a2c"],
+    animations: ANIMATIONS,
   },
   {
     name: "chicken2",
     label: "Chicken2",
     spriteWidth: 20,
     spriteHeight: 20,
-    sound: "assets/sounds/chicken.m4a",
+    cluck: HEN_CLUCK,
     spriteSheet: "assets/sprites/chickens/chicken2_warm.png",
-    animations: {
-      idle: { row: 0, frames: 1 },
-      glide: { row: 1, frames: 2 },
-      jump: { row: 2, frames: 1 },
-      run: { row: 3, frames: 2 },
-      cluck: { row: 4, frames: 4 },
-    },
+    featherColors: ["#c8762c", "#a8561f"],
+    animations: ANIMATIONS,
   },
   {
     name: "chicken3",
     label: "Chicken3",
     spriteWidth: 20,
     spriteHeight: 20,
-    sound: "assets/sounds/chicken.m4a",
+    cluck: HEN_CLUCK,
     spriteSheet: "assets/sprites/chickens/chicken3_warm.png",
-    animations: {
-      idle: { row: 0, frames: 1 },
-      glide: { row: 1, frames: 2 },
-      jump: { row: 2, frames: 1 },
-      run: { row: 3, frames: 2 },
-      cluck: { row: 4, frames: 4 },
-    },
+    featherColors: ["#c8762c", "#a8561f"],
+    animations: ANIMATIONS,
   },
 ];
 
@@ -125,16 +117,14 @@ async function loadStage({ sky, land, light }) {
 }
 
 /** Loads all game assets and returns them as a keyed object.
- * @returns {Promise<{spriteSets: Object, environment: Object}>}
+ * @returns {Promise<{spriteSets: Object, crashSound: HTMLAudioElement, environment: Object}>}
  */
 export async function loadAssets() {
   const [setEntries, cloudSheet, hay, dayStages] = await Promise.all([
     Promise.all(SPRITE_SETS.map(async (set) => [set.name, {
+      ...set,
       spriteSheet: await loadImage(set.spriteSheet),
-      animations: set.animations,
-      spriteWidth: set.spriteWidth,
-      spriteHeight: set.spriteHeight,
-      cluckSound: set.sound ? new Audio(set.sound) : null,
+      cluck: { ...set.cluck, sound: new Audio(set.cluck.sound) },
     }])),
     loadImage("assets/sprites/clouds/clouds_warm.png"),
     loadImage("assets/sprites/scenery/day/hay.png"),
@@ -164,6 +154,7 @@ export async function loadAssets() {
 
   return {
     spriteSets: Object.fromEntries(setEntries),
+    crashSound: new Audio("assets/sounds/feathers.m4a"),
     environment: { dayStages, clouds, obstacles: [hay] },
   };
 }

@@ -3,6 +3,28 @@ import { RemoteChicken } from "../entities/remote-chicken.js";
 /** Minimum interval between state sends (50ms = 20 ticks/sec). */
 const SEND_INTERVAL = 50;
 
+/** @typedef {ReturnType<typeof serializeChicken>} ChickenState */
+
+/**
+ * Everything other players need to draw a chicken. Keys are short to keep the messages small.
+ * `c` counts clucks, so that a new one is noticed even if it directly follows another.
+ * @param {import('../entities/chicken.js').Chicken} chicken
+ */
+function serializeChicken(chicken) {
+  return {
+    x: chicken.x,
+    y: chicken.y,
+    a: chicken.airY,
+    f: chicken.facingRight,
+    m: chicken.isMoving,
+    j: chicken.isJumping,
+    g: chicken.isGliding,
+    c: chicken.cluckCount,
+    fr: chicken.currentFrame,
+    dead: chicken.dead,
+  };
+}
+
 export class NetworkSync {
   /**
    * @param {import('./network.js').NetworkManager} network
@@ -14,7 +36,7 @@ export class NetworkSync {
     /** @type {Map<string, RemoteChicken>} */
     this.remoteChickens = new Map();
 
-    this.lastSentState = null;
+    this.lastSentState = null; // as JSON
     this.sendAccumulator = 0;
     /** @type {import('../entities/chicken.js').Chicken|null} */
     this.localChicken = null;
@@ -121,13 +143,22 @@ export class NetworkSync {
     if (this.sendAccumulator >= SEND_INTERVAL) {
       this.sendAccumulator = 0;
 
-      if (this.#hasStateChanged(chicken)) {
-        this.network.sendState(chicken);
-        this.#snapshotState(chicken);
-      }
+      this.send(chicken);
     }
 
     this.receive();
+  }
+
+  /**
+   * Send the state right away, unless nothing changed since the last time.
+   * @param {import('../entities/chicken.js').Chicken} chicken
+   */
+  send(chicken) {
+    const state = serializeChicken(chicken);
+    const key = JSON.stringify(state);
+    if (key === this.lastSentState) return;
+    this.network.sendState(state);
+    this.lastSentState = key;
   }
 
   /** Apply remote states and interpolate positions. */
@@ -150,40 +181,5 @@ export class NetworkSync {
   /** @returns {RemoteChicken[]} */
   getRemoteChickens() {
     return [...this.remoteChickens.values()];
-  }
-
-  /** Compare current chicken state against the last sent snapshot. */
-  #hasStateChanged(chicken) {
-    const last = this.lastSentState;
-    if (!last) return true;
-
-    return (
-      chicken.x !== last.x ||
-      chicken.y !== last.y ||
-      chicken.airY !== last.a ||
-      chicken.facingRight !== last.f ||
-      chicken.isMoving !== last.m ||
-      chicken.isJumping !== last.j ||
-      chicken.isGliding !== last.g ||
-      chicken.isClucking !== last.c ||
-      chicken.currentFrame !== last.fr ||
-      chicken.cluckFrame !== last.cf
-    );
-  }
-
-  /** Save a snapshot of the current state for dirty checking. */
-  #snapshotState(chicken) {
-    this.lastSentState = {
-      x: chicken.x,
-      y: chicken.y,
-      a: chicken.airY,
-      f: chicken.facingRight,
-      m: chicken.isMoving,
-      j: chicken.isJumping,
-      g: chicken.isGliding,
-      c: chicken.isClucking,
-      fr: chicken.currentFrame,
-      cf: chicken.cluckFrame,
-    };
   }
 }

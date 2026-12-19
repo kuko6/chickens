@@ -1,3 +1,5 @@
+import { wrap } from "../engine/wrap.js";
+
 const SCALE = 3;
 
 // how far things reach below the horizon, so the grass overlaps them
@@ -51,11 +53,6 @@ export function placeProps(rng) {
   }
 
   return { trees, houses };
-}
-
-/** Wrap x into [0, size), also for negative x. */
-function wrap(x, size) {
-  return ((x % size) + size) % size;
 }
 
 /** Hills, trees and houses behind the field, each scrolling at its own speed. */

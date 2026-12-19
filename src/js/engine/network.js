@@ -117,31 +117,12 @@ export class NetworkManager {
   }
 
   /**
-   * Send local chicken state to the server.
-   * @param {import('../entities/chicken.js').Chicken} chicken
+   * Send the state of the local chicken to the other players.
+   * @param {import('./network-sync.js').ChickenState} state
    */
-  sendState(chicken) {
+  sendState(state) {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-
-    this.ws.send(JSON.stringify({
-      type: "state",
-      x: chicken.x,
-      y: chicken.y,
-      a: chicken.airY,
-      f: chicken.facingRight,
-      m: chicken.isMoving,
-      j: chicken.isJumping,
-      g: chicken.isGliding,
-      c: chicken.isClucking,
-      fr: chicken.currentFrame,
-      cf: chicken.cluckFrame,
-    }));
-  }
-
-  /** Notify other clients that this player is dead. */
-  sendDead() {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-    this.ws.send(JSON.stringify({ type: "state", dead: true }));
+    this.ws.send(JSON.stringify({ type: "state", ...state }));
   }
 
   /** Toggle the local player's ready state on the server. */
@@ -150,12 +131,6 @@ export class NetworkManager {
     this.ws.send(JSON.stringify({ type: "ready" }));
   }
 
-  /**
-   * Broadcast a customization change to other clients.
-   * @param {string} spriteSet
-   * @param {number} colorIndex
-   * @param {string} name
-   */
   /**
    * Send a chat message to all players in the lobby.
    * @param {string} text
@@ -175,6 +150,12 @@ export class NetworkManager {
     this.ws.send(JSON.stringify({ type: "score", total, lastRun }));
   }
 
+  /**
+   * Broadcast a customization change to other clients.
+   * @param {string} spriteSet
+   * @param {number} colorIndex
+   * @param {string} name
+   */
   sendCustomize(spriteSet, colorIndex, name) {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
 

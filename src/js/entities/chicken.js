@@ -44,10 +44,7 @@ export class Chicken extends BaseChicken {
     this.frameTimer = 0;
     this.frameDelay = 4;
 
-    // cluck animation
-    this.cluckTimer = 0;
-    this.cluckDelay = 8;
-    this.cluckFrames = 4;
+    this.cluckCount = 0; // other players cluck when it goes up
 
     // when true, chicken always faces right and plays run animation
     this.autoRun = false;
@@ -121,26 +118,10 @@ export class Chicken extends BaseChicken {
     }
 
     // cluck
-    const cluckSound = this.assets.spriteSets[this.spriteSetName].cluckSound;
-    if (this.input.isDown("cluck") && !this.isClucking && cluckSound) {
-      this.isClucking = true;
-      this.cluckFrame = 0;
-      this.cluckTimer = 0;
-      cluckSound.currentTime = 0;
-      cluckSound.play().catch(() => {});
-    }
-
-    if (this.isClucking) {
-      if (!cluckSound || cluckSound.ended || cluckSound.paused) {
-        this.isClucking = false;
-        this.cluckFrame = 0;
-      } else {
-        this.cluckTimer++;
-        if (this.cluckTimer >= this.cluckDelay) {
-          this.cluckTimer = 0;
-          this.cluckFrame = (this.cluckFrame + 1) % this.cluckFrames;
-        }
-      }
+    this.updateCluck();
+    if (this.input.isDown("cluck") && !this.cluck) {
+      this.cluckCount++;
+      this.startCluck();
     }
 
     // move and clamp

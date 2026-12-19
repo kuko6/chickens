@@ -1,3 +1,5 @@
+import { wrap } from "../engine/wrap.js";
+
 const COUNT = 9;
 const COLORS = ["#f7b6b6", "#fffaf0", "#fffaf0"];
 const WRAP_PAD = 20;
@@ -17,6 +19,6 @@ export function renderPetals(ctx, viewport, cameraX) {
     const y = i * 275 + t * (14 + (i % 5) * 3);
     const width = Math.sin(t * 3 + i) > 0 ? 6 : 3; // switch between wide and narrow, so the petal seems to turn
     ctx.fillStyle = COLORS[i % COLORS.length];
-    ctx.fillRect(Math.round(((x % span) + span) % span), Math.round(y % viewport.height), width, 3);
+    ctx.fillRect(Math.round(wrap(x, span)), Math.round(y % viewport.height), width, 3);
   }
 }

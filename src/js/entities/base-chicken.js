@@ -1,6 +1,8 @@
+import { playSound } from "../engine/play-sound.js";
 import { SHADOW } from "../palette.js";
 import { ChatBox } from "./chat-box.js";
 import { CHICKEN_SPRITE_SCALE } from "./chicken-scale.js";
+import { Cluck } from "./cluck.js";
 import { NAME_TAG_HEIGHT, drawNameTag, measureNameTag } from "./name-tag.js";
 import { TINT_COLORS, drawTintedSprite } from "./tints.js";
 
@@ -23,16 +25,17 @@ export class BaseChicken {
     this.isMoving = false;
     this.isJumping = false;
     this.isGliding = false;
-    this.isClucking = false;
+    this.dead = false; // out of the current race
 
     this.currentFrame = 0;
-    this.cluckFrame = 0;
 
     this.colorIndex = 0;
     this.tint = null;
     this.opacity = 1;
     this.name = "";
     this.chat = new ChatBox();
+    /** @type {Cluck|null} */
+    this.cluck = null;
 
     // depth bounds for parallax scaling
     this.minY = 210;
@@ -63,6 +66,19 @@ export class BaseChicken {
     this.name = appearance.name;
   }
 
+  /** Play the cluck sound and its animation from the start. */
+  startCluck() {
+    const { sound, calls } = this.assets.spriteSets[this.spriteSetName].cluck;
+    this.cluck = new Cluck(calls);
+    playSound(sound);
+  }
+
+  /** Advance the cluck animation by one tick. */
+  updateCluck() {
+    this.cluck?.update();
+    if (this.cluck?.done) this.cluck = null;
+  }
+
   /**
    * Draw a soft shadow on the ground. It shrinks while the chicken is in the air.
    * @param {CanvasRenderingContext2D} ctx
@@ -76,7 +92,7 @@ export class BaseChicken {
   }
 
   /**
-   * Draw the chicken sprite with optional color tint and cluck bubble.
+   * Draw the chicken sprite with optional color tint and cluck animation.
    * Selects the correct animation frame based on current state (idle/run/jump/glide).
    * @param {CanvasRenderingContext2D} ctx
    */
@@ -97,22 +113,11 @@ export class BaseChicken {
     const drawHeight = this.height;
     const drawY = this.y + this.airY;
 
+    ctx.save();
+    this.cluck?.transform(ctx, this);
     drawTintedSprite(ctx, set.spriteSheet, frameX, frameY, this.spriteWidth, this.spriteHeight, this.x, drawY, drawWidth, drawHeight, this.facingRight, this.tint, this.opacity);
-
-    // cluck bubble — decorative only, excluded from collision
-    if (this.isClucking) {
-      const cluckAnim = set.animations.cluck;
-      if (cluckAnim) {
-        const cluckFrameX = (this.cluckFrame % cluckAnim.frames) * this.spriteWidth;
-        const cluckFrameY = cluckAnim.row * this.spriteHeight;
-        const cluckingDraw = this.width;
-        const cluckingX = this.facingRight
-          ? this.x + drawWidth
-          : this.x - cluckingDraw;
-
-        drawTintedSprite(ctx, set.spriteSheet, cluckFrameX, cluckFrameY, this.spriteWidth, this.spriteHeight, cluckingX, drawY, cluckingDraw, cluckingDraw, this.facingRight, null, this.opacity);
-      }
-    }
+    this.cluck?.renderMarks(ctx, this);
+    ctx.restore();
   }
 
   /**

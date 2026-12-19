@@ -1,3 +1,4 @@
+import { wrap } from "../engine/wrap.js";
 import { Cloud } from "../entities/cloud.js";
 
 const WIDTH_MULT = 4
@@ -67,8 +68,7 @@ export class CloudLayer {
         this.clouds[layer].length > 0 ? this.clouds[layer][0].parallax : 0;
       const offset = this.drift[layer] - cameraX * parallax;
       for (const cloud of this.clouds[layer]) {
-        let screenX =
-          (((cloud.x + offset) % strip) + strip) % strip - cloud.width;
+        const screenX = wrap(cloud.x + offset, strip) - cloud.width;
         if (screenX < this.canvasW && screenX + cloud.width > -cloud.width) {
           cloud.render(ctx, screenX);
         }
