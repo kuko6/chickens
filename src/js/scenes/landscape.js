@@ -2,10 +2,13 @@ const SCALE = 3;
 
 // how far things reach below the horizon, so the grass overlaps them
 const HILLS_OVERLAP = 6;
-const SCENERY_OVERLAP = 9;
+const PROPS_OVERLAP = 9;
 
-const HILLS_PARALLAX = [0.08, 0.18]; // far, near
-const SCENERY_PARALLAX = 0.35;
+const HILLS = [
+  { sprite: "hills_far", parallax: 0.08 },
+  { sprite: "hills_near", parallax: 0.18 },
+];
+const PROPS_PARALLAX = 0.35;
 
 const CELL = 32; // trees and houses are 32x32 sprites standing on the bottom row
 const TREE_VARIANTS = 5;
@@ -25,7 +28,7 @@ export const STRIP_WIDTH = SLOTS * SLOT;
  * @param {import('../engine/seeded-random.js').SeededRandom} rng
  * @returns {{trees: {x: number, y: number, variant: number}[], houses: {x: number, y: number, variant: number}[]}}
  */
-export function placeScenery(rng) {
+export function placeProps(rng) {
   const trees = [];
   const houses = [];
 
@@ -60,28 +63,26 @@ export class Landscape {
   /**
    * @param {number} canvasW
    * @param {number} horizonY
-   * @param {{hills: HTMLImageElement[], trees: HTMLImageElement, house: HTMLImageElement}} environment
    * @param {import('../engine/seeded-random.js').SeededRandom} rng
    */
-  constructor(canvasW, horizonY, environment, rng) {
+  constructor(canvasW, horizonY, rng) {
     this.canvasW = canvasW;
     this.horizonY = horizonY;
-    this.environment = environment;
-    this.scenery = placeScenery(rng);
+    this.props = placeProps(rng);
   }
 
   /**
    * @param {CanvasRenderingContext2D} ctx
    * @param {number} cameraX
+   * @param {import('./day-cycle.js').Scenery} images
    */
-  render(ctx, cameraX) {
-    const { hills, trees, house } = this.environment;
+  render(ctx, cameraX, images) {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    hills.forEach((image, i) => this.#renderHills(ctx, image, cameraX * HILLS_PARALLAX[i]));
+    for (const { sprite, parallax } of HILLS) this.#renderHills(ctx, images[sprite], cameraX * parallax);
     // houses last, so the trees next to them stand behind
-    this.#renderSprites(ctx, trees, this.scenery.trees, cameraX);
-    this.#renderSprites(ctx, house, this.scenery.houses, cameraX);
+    this.#renderSprites(ctx, images.trees, this.props.trees, cameraX);
+    this.#renderSprites(ctx, images.house, this.props.houses, cameraX);
     ctx.restore();
   }
 
@@ -97,9 +98,9 @@ export class Landscape {
 
   #renderSprites(ctx, image, items, cameraX) {
     const size = CELL * SCALE;
-    const top = this.horizonY + SCENERY_OVERLAP - size;
+    const top = this.horizonY + PROPS_OVERLAP - size;
     for (const { x, y, variant } of items) {
-      const screenX = Math.round(wrap(x - cameraX * SCENERY_PARALLAX, STRIP_WIDTH) - size);
+      const screenX = Math.round(wrap(x - cameraX * PROPS_PARALLAX, STRIP_WIDTH) - size);
       if (screenX > this.canvasW) continue;
       ctx.drawImage(image, variant * CELL, 0, CELL, CELL, screenX, top + y, size, size);
     }

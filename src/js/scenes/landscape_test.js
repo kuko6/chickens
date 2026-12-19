@@ -1,7 +1,7 @@
-import { placeScenery, STRIP_WIDTH } from "./landscape.js";
+import { placeProps, STRIP_WIDTH } from "./landscape.js";
 import { SeededRandom } from "../engine/seeded-random.js";
 
-const place = (seed) => placeScenery(new SeededRandom(seed));
+const place = (seed) => placeProps(new SeededRandom(seed));
 
 Deno.test("players with the same map seed see the same landscape", () => {
   if (JSON.stringify(place(1234)) !== JSON.stringify(place(1234))) throw Error("Same seed, different landscape");

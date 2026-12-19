@@ -4,10 +4,10 @@ import { Obstacle } from "../entities/obstacle.js";
 import { InputFilter } from "../engine/input-filter.js";
 import { LobbyScene } from "./lobby-scene.js";
 import { BaseScene } from "./base-scene.js";
-import { HORIZON_Y, TILE_SCALE, TILE_SIZE } from "./world.js";
+import { HORIZON_Y, PIXELS_PER_DISTANCE, TILE_SCALE, TILE_SIZE } from "./world.js";
 import { createNamesButton } from "../ui/names-button.js";
 import { drawTextPanel } from "../ui/panel.js";
-import { FONT, TEXT } from "../palette.js";
+import { FONT } from "../palette.js";
 
 const BASE_SPEED = 3 * CHICKEN_MOVEMENT_SCALE;
 const ACCEL = 0.002 * CHICKEN_MOVEMENT_SCALE;
@@ -121,7 +121,7 @@ export class RunnerScene extends BaseScene {
     this.chicken.gameSpeed = this.scrollSpeed;
 
     // score
-    this.distance = Math.floor(this.chicken.x / 10);
+    this.distance = Math.floor(this.chicken.x / PIXELS_PER_DISTANCE);
 
     this.chicken.update(dt);
     this.networkSync.update(this.chicken, dt);
@@ -265,12 +265,14 @@ export class RunnerScene extends BaseScene {
         paddingX: 12,
       });
 
-      ctx.save();
-      ctx.font = `10px ${FONT}`;
-      ctx.textAlign = "center";
-      ctx.fillStyle = TEXT;
-      ctx.fillText("press Enter to return to the lobby", this.canvasW / 2, 52);
-      ctx.restore();
+      drawTextPanel(ctx, "press Enter to return to the lobby", {
+        font: `10px ${FONT}`,
+        align: "center",
+        x: this.canvasW / 2,
+        y: 56,
+        height: 22,
+        paddingX: 8,
+      });
     }
   }
 }
