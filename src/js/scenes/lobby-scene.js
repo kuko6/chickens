@@ -2,7 +2,8 @@ import { Chicken } from "../entities/chicken.js";
 import { CustomizeOverlay } from "../ui/customize-overlay.js";
 import { RunnerScene } from "./runner-scene.js";
 import { BaseScene } from "./base-scene.js";
-import { TINT_COLORS, drawTintedSprite } from "../entities/tints.js";
+import { drawScoreboard } from "../ui/scoreboard.js";
+import { FONT, READY, TEXT } from "../palette.js";
 
 export class LobbyScene extends BaseScene {
   constructor(context) {
@@ -87,7 +88,6 @@ export class LobbyScene extends BaseScene {
       this.localReady = false;
     };
 
-    this.initGround();
     this.initChat();
 
     // listen for Enter to toggle ready / start in single player
@@ -117,7 +117,7 @@ export class LobbyScene extends BaseScene {
    * @param {number} dt
   */
   update(dt) {
-    this.cloudLayer.update();
+    this.world.update();
     this.chicken.update(dt);
     this.networkSync.update(this.chicken, dt);
     this.updateChat([this.chicken, ...this.networkSync.getRemoteChickens()], dt);
@@ -131,23 +131,23 @@ export class LobbyScene extends BaseScene {
   }
 
   render() {
-    this.renderBackground();
+    const ctx = this.ctx;
+    this.world.render(ctx, this.cameraX);
+
+    // draw lobby code
+    ctx.save();
+    ctx.font = `10px ${FONT}`;
+    ctx.textAlign = "left";
+    ctx.fillStyle = TEXT;
+    ctx.fillText("lobby: " + this.lobbyId, 8, 28);
+    ctx.restore();
+
+    // draw scoreboard, below the chickens so it never covers their chat
+    drawScoreboard(ctx, this.assets.spriteSets, this.getScoreEntries());
 
     // draw all chickens sorted by y
     const allChickens = [this.chicken, ...this.networkSync.getRemoteChickens()];
     this.renderChickens(allChickens);
-
-    // draw lobby code
-    const ctx = this.ctx;
-    ctx.save();
-    ctx.font = "10px DepartureMono";
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#595e66";
-    ctx.fillText("lobby: " + this.lobbyId, 8, 28);
-    ctx.restore();
-
-    // draw scoreboard
-    this.renderScoreboard(ctx);
 
     // draw ready hint
     ctx.save();
@@ -158,69 +158,33 @@ export class LobbyScene extends BaseScene {
     const hintText = this.localReady
       ? `ready ${readyCount}/${totalPlayers}`
       : "press ENTER to ready up";
-    ctx.font = "10px DepartureMono";
+    ctx.font = `10px ${FONT}`;
     ctx.textAlign = "center";
     ctx.fillStyle = this.localReady
-      ? "rgba(80, 200, 80, 1)"
-      : "#595e66";
+      ? READY
+      : TEXT;
     ctx.fillText(hintText, this.canvasW / 2, 16);
     ctx.restore();
   }
 
-  /** Render player scores below the lobby code. */
-  renderScoreboard(ctx) {
-    const entries = [];
-
-    const localId = this.network.id;
-    const localScore = this.networkSync.scores.get(localId) || { total: 0, lastRun: 0 };
-    const app = this.context.appearance;
-    entries.push({
+  /** Everyone in the lobby with their score, for the scoreboard. */
+  getScoreEntries() {
+    const { spriteSetName, colorIndex } = this.context.appearance;
+    const local = {
       name: "you",
       isLocal: true,
-      spriteSetName: app.spriteSetName,
-      colorIndex: app.colorIndex,
-      ...localScore,
-    });
-
-    for (const [id, info] of this.network.remotePlayerInfo) {
-      const score = this.networkSync.scores.get(id) || { total: 0, lastRun: 0 };
-      entries.push({
-        name: info.name || `player ${id}`,
-        isLocal: false,
-        spriteSetName: info.spriteSet || "default",
-        colorIndex: info.colorIndex ?? 0,
-        ...score,
-      });
-    }
-
-    entries.sort((a, b) => b.total - a.total);
-
-    ctx.save();
-    ctx.textAlign = "left";
-
-    const ICON_SIZE = 20;
-    let y = 64;
-    for (const entry of entries) {
-      // draw mini chicken sprite (idle frame 0)
-      const set = this.assets.spriteSets[entry.spriteSetName];
-      if (set) {
-        const anim = set.animations.idle;
-        const tint = TINT_COLORS[entry.colorIndex % TINT_COLORS.length];
-        drawTintedSprite(ctx, set.spriteSheet, 0, anim.row * set.spriteHeight, set.spriteWidth, set.spriteHeight, 8, y - ICON_SIZE + 6, ICON_SIZE, ICON_SIZE, true, tint, 1);
-      }
-
-      // NOTE: this font doesnt support bold text, but I would keep it as a future reference
-      ctx.font = entry.isLocal ? "bold 10px DepartureMono" : "10px DepartureMono";
-      ctx.fillStyle = "#595e66";
-
-      const label = entry.total > 0
-        ? `${entry.name}: ${entry.total} (${entry.lastRun})`
-        : `${entry.name}: 0`;
-      ctx.fillText(label, 8 + ICON_SIZE + 4, y);
-      y += 18;
-    }
-
-    ctx.restore();
+      spriteSetName,
+      colorIndex,
+      ...this.networkSync.getScore(this.network.id),
+    };
+    const remotes = [...this.network.remotePlayerInfo].map(([id, info]) => ({
+      name: info.name || `player ${id}`,
+      isLocal: false,
+      spriteSetName: info.spriteSet || "default",
+      colorIndex: info.colorIndex ?? 0,
+      ...this.networkSync.getScore(id),
+    }));
+    return [local, ...remotes];
   }
 
   buildBackButton() {
@@ -235,9 +199,8 @@ export class LobbyScene extends BaseScene {
       position: absolute;
       top: 6px;
       left: 8px;
-      font-family: 'DepartureMono', monospace;
-      font-size: 10px;
-      color: #595e66;
+      font: 10px ${FONT};
+      color: ${TEXT};
       text-decoration: none;
       cursor: pointer;
       z-index: 5;

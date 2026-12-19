@@ -15,7 +15,6 @@ export class RemoteChicken extends BaseChicken {
   constructor(assets, colorIndex = 0, spriteSet = "default", name = "") {
     super(assets);
     this.opacity = 0.9;
-    this.dead = false;
     this.setColorIndex(colorIndex);
     if (spriteSet) this.setSpriteSet(spriteSet);
     this.name = name;
@@ -25,32 +24,34 @@ export class RemoteChicken extends BaseChicken {
     this.targetY = this.y;
     this.targetAirY = 0;
     this.hasReceivedState = false;
+    this.cluckCount = 0;
   }
 
   /**
    * Apply state received from the network (using short keys).
    * Sets interpolation targets for position; discrete states are applied immediately.
    * Snaps to position on the first received state to avoid flying across the screen.
-   * @param {Object} state
+   * @param {import('../engine/network-sync.js').ChickenState} state
    */
   applyState(state) {
     if (state.dead) {
       this.dead = true;
+      // the player crashed exactly here, not where the chicken was last drawn
+      this.#snapTo(state);
       return;
     }
 
     // snap on first state so the chicken doesn't lerp from (0,0)
     if (!this.hasReceivedState) {
       this.hasReceivedState = true;
-      this.x = state.x;
-      this.y = state.y;
-      this.airY = state.a || 0;
+      this.cluckCount = state.c;
+      this.#snapTo(state);
     }
 
     // set interpolation targets
     this.targetX = state.x;
     this.targetY = state.y;
-    this.targetAirY = state.a || 0;
+    this.targetAirY = state.a;
 
     // discrete states — apply immediately
     this.facingRight = state.f;
@@ -58,22 +59,22 @@ export class RemoteChicken extends BaseChicken {
     this.isJumping = state.j;
     this.isGliding = state.g;
 
-    // play cluck sound when remote chicken starts clucking
-    if (state.c && !this.isClucking) {
-      const set = this.assets.spriteSets[this.spriteSetName];
-      if (set.cluckSound) {
-        set.cluckSound.currentTime = 0;
-        set.cluckSound.play().catch(() => { });
-      }
-    }
-
-    this.isClucking = state.c;
+    // the count starts over when the player changes scenes, so only react when it goes up
+    if (state.c > this.cluckCount) this.startCluck();
+    this.cluckCount = state.c;
     this.currentFrame = state.fr;
-    this.cluckFrame = state.cf;
   }
 
-  /** Interpolate position towards the latest network target. */
+  /** @param {{x: number, y: number, a: number}} state */
+  #snapTo({ x, y, a }) {
+    this.x = this.targetX = x;
+    this.y = this.targetY = y;
+    this.airY = this.targetAirY = a;
+  }
+
+  /** Interpolate position towards the latest network target and advance the cluck. */
   interpolate() {
+    this.updateCluck();
     this.x = lerp(this.x, this.targetX, LERP_SPEED);
     this.y = lerp(this.y, this.targetY, LERP_SPEED);
     this.airY = lerp(this.airY, this.targetAirY, LERP_SPEED);

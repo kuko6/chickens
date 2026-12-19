@@ -62,3 +62,51 @@ Deno.test("small chicken collides on the ground and clears fences while jumping"
   chicken.x = fence.x - chicken.width;
   if (fence.collides(chicken)) throw Error("Collision outside the smaller chicken");
 });
+
+Deno.test("a remote chicken dies exactly where the player crashed", () => {
+  const remote = new RemoteChicken(assets);
+  const state = { x: 900, y: 250, a: 0, f: true, m: true, j: false, g: false, c: 0, fr: 0 };
+  remote.applyState(state);
+  remote.applyState({ ...state, x: 960, y: 260, a: -4, dead: true });
+  remote.interpolate();
+  near(remote.x, 960);
+  near(remote.y, 260);
+  near(remote.airY, -4);
+
+  remote.applyState({ ...state, x: 100 }); // back in the lobby
+  if (!remote.dead) throw Error("Dead chicken came back to life during the race");
+});
+
+Deno.test("holding cluck repeats it, and other players hear every one", () => {
+  let localPlays = 0;
+  let remotePlays = 0;
+  const cluckAssets = (onPlay) => ({
+    spriteSets: {
+      default: {
+        spriteWidth: 20, spriteHeight: 20,
+        cluck: { calls: [[2, 5], [8, 12]], sound: { play: () => { onPlay(); return Promise.resolve(); } } },
+      },
+    },
+  });
+  const chicken = new Chicken({ isDown: (key) => key === "cluck" }, cluckAssets(() => localPlays++), bounds);
+  const remote = new RemoteChicken(cluckAssets(() => remotePlays++));
+  const state = () => ({ x: 0, y: 250, a: 0, f: true, m: false, j: false, g: false, c: chicken.cluckCount, fr: 0 });
+
+  remote.applyState(state());
+  let stretched = 0;
+  let sent = state();
+  for (let tick = 0; tick < 100; tick++) {
+    chicken.update(1 / 60);
+    if (tick % 3 === 0) sent = state(); // states arrive less often than the game ticks
+    remote.applyState(sent);
+    remote.interpolate();
+    stretched = Math.max(stretched, remote.cluck?.stretch ?? 0);
+  }
+  if (localPlays < 2) throw Error("Cluck did not repeat");
+  if (remotePlays !== localPlays) throw Error(`Other players heard ${remotePlays} of ${localPlays} clucks`);
+  if (stretched < 0.5) throw Error("Chicken did not stretch");
+
+  // back in the lobby the count starts over
+  remote.applyState({ ...state(), c: 0 });
+  if (remotePlays !== localPlays) throw Error("Scene change caused a cluck");
+});

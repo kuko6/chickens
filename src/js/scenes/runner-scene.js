@@ -1,9 +1,15 @@
 import { CHICKEN_MOVEMENT_SCALE } from "../entities/chicken-scale.js";
 import { Chicken } from "../entities/chicken.js";
+import { FeatherPuff } from "../entities/feather-puff.js";
 import { Obstacle } from "../entities/obstacle.js";
 import { InputFilter } from "../engine/input-filter.js";
+import { playSound } from "../engine/play-sound.js";
 import { LobbyScene } from "./lobby-scene.js";
 import { BaseScene } from "./base-scene.js";
+import { HORIZON_Y, PIXELS_PER_DISTANCE, TILE_SCALE, TILE_SIZE } from "./world.js";
+import { createNamesButton } from "../ui/names-button.js";
+import { drawTextPanel } from "../ui/panel.js";
+import { FONT } from "../palette.js";
 
 const BASE_SPEED = 3 * CHICKEN_MOVEMENT_SCALE;
 const ACCEL = 0.002 * CHICKEN_MOVEMENT_SCALE;
@@ -13,6 +19,7 @@ const MAX_GAP = 500;
 const SAFE_FRAMES = 55;
 const HITBOX_SPAN = 48 + 60 * CHICKEN_MOVEMENT_SCALE;
 const DESPAWN_BEHIND = 300;
+const HOLD_TICKS = 60;
 
 export class RunnerScene extends BaseScene {
   constructor(context) {
@@ -53,8 +60,11 @@ export class RunnerScene extends BaseScene {
     // attach local chicken to network sync
     this.networkSync.attach(this.chicken, this.context.appearance);
 
-    this.initGround();
     this.initChat();
+    this.namesButton = createNamesButton(this.context.showRaceNames, (visible) => {
+      this.context.showRaceNames = visible;
+    });
+    this.canvas.parentElement.appendChild(this.namesButton);
 
     // start spawning well ahead of the chicken
     this.nextSpawnX = this.chicken.x + this.canvasW;
@@ -64,43 +74,53 @@ export class RunnerScene extends BaseScene {
     this.elapsed = 0;
     this.scrollSpeed = BASE_SPEED;
     this.obstacles = [];
-    this.gameOver = false;
+    /** @type {Map<import('../entities/base-chicken.js').BaseChicken, FeatherPuff>} by crashed chicken */
+    this.feathers = new Map();
+    /** @type {import('../entities/remote-chicken.js').RemoteChicken | undefined} */
+    this.watched = undefined; // the player on camera after a game over
+    this.holdTicks = HOLD_TICKS; // until the camera leaves a crash
     this.distance = 0;
 
     this.onKeyDown = (e) => {
-      if (e.code === "Enter" && this.gameOver) {
+      if (e.code === "Enter" && this.chicken.dead) {
         this.returnToLobby();
       }
     };
     window.addEventListener("keydown", this.onKeyDown);
   }
 
+  exit() {
+    this.namesButton.remove();
+    super.exit();
+  }
+
   returnToLobby() {
     this.switchScene(new LobbyScene(this.context));
   }
 
-  /** 
-   * Update clouds, chickens and sync them across network. Check for collisions.
-   * @param {number} dt 
-  */
+  /** Everyone in this race, dead or alive. */
+  get racers() {
+    return [this.chicken, ...this.networkSync.getRemoteChickens()];
+  }
+
+  /** @param {number} dt */
   update(dt) {
-    this.cloudLayer.update();
-
-    if (this.gameOver) {
+    this.world.update();
+    if (this.chicken.dead) {
       this.networkSync.receive();
-      this.updateChat([this.chicken, ...this.networkSync.getRemoteChickens()], dt);
-      const alive = this.getAliveRemotes();
-      if (alive.length > 0) {
-        const target = alive[0];
-        this.cameraX = target.x + target.width / 2 - this.canvasW / 2;
-        this.spawnObstacles();
-        this.obstacles = this.obstacles.filter(
-          (o) => o.x + o.width > this.cameraX - DESPAWN_BEHIND,
-        );
-      }
-      return;
+      this.updateSpectating();
+    } else {
+      this.updateRace(dt);
     }
+    this.updateChat(this.racers, dt);
+    this.updateFeathers();
+  }
 
+  /**
+   * Run with the local chicken, sync it across network and check for collisions.
+   * @param {number} dt
+   */
+  updateRace(dt) {
     this.elapsed++;
     this.scrollSpeed = Math.min(BASE_SPEED + this.elapsed * ACCEL, MAX_SPEED);
 
@@ -109,42 +129,68 @@ export class RunnerScene extends BaseScene {
     this.chicken.gameSpeed = this.scrollSpeed;
 
     // score
-    this.distance = Math.floor(this.chicken.x / 10);
+    this.distance = Math.floor(this.chicken.x / PIXELS_PER_DISTANCE);
 
     this.chicken.update(dt);
     this.networkSync.update(this.chicken, dt);
-    this.updateChat([this.chicken, ...this.networkSync.getRemoteChickens()], dt);
 
     // snap alive remote chickens to local x
     for (const remote of this.getAliveRemotes()) {
       remote.x = this.chicken.x;
     }
 
-    // position chicken at 25% from left
-    this.cameraX = this.chicken.x + this.chicken.width / 2 - this.canvasW * 0.25;
+    this.moveCamera(this.chicken, 0.25);
 
-    // spawn obstacles ahead of camera
+    if (this.obstacles.some((obstacle) => obstacle.collides(this.chicken))) this.endRun();
+  }
+
+  /** Take the local chicken out of the race, and share that and the score with the other players. */
+  endRun() {
+    this.chicken.dead = true;
+    this.networkSync.send(this.chicken);
+
+    const prev = this.networkSync.getScore(this.network.id);
+    const score = { total: prev.total + this.distance, lastRun: this.distance };
+    this.networkSync.scores.set(this.network.id, score);
+    this.network.sendScore(score.total, score.lastRun);
+  }
+
+  /** Burst every chicken that just died into feathers, and move the feathers. */
+  updateFeathers() {
+    for (const chicken of this.racers) {
+      if (!chicken.dead || this.feathers.has(chicken)) continue;
+      const { featherColors } = this.assets.spriteSets[chicken.spriteSetName];
+      this.feathers.set(chicken, new FeatherPuff(chicken, featherColors));
+      playSound(this.assets.crashSound);
+    }
+    for (const puff of this.feathers.values()) puff.update();
+  }
+
+  /** Watch another player after a game over, but stay at a crash for a moment first. */
+  updateSpectating() {
+    const alive = this.getAliveRemotes();
+    if (alive.includes(this.watched)) {
+      this.holdTicks = HOLD_TICKS;
+    } else if (this.holdTicks > 0) {
+      this.holdTicks--;
+      return;
+    } else {
+      this.watched = alive[0];
+    }
+    if (this.watched) this.moveCamera(this.watched, 0.5);
+  }
+
+  /**
+   * Move the camera to a chicken, then add the obstacles ahead and remove the ones far behind.
+   * @param {import('../entities/base-chicken.js').BaseChicken} chicken
+   * @param {number} position - where on the screen the chicken is, 0 = left and 1 = right
+   */
+  moveCamera(chicken, position) {
+    this.cameraX = chicken.x + chicken.width / 2 - this.canvasW * position;
     this.spawnObstacles();
-
-    // despawn obstacles behind camera
     this.obstacles = this.obstacles.filter(
       (o) => o.x + o.width > this.cameraX - DESPAWN_BEHIND,
     );
-
-    // collision check
-    for (const obstacle of this.obstacles) {
-      if (obstacle.collides(this.chicken)) {
-        this.gameOver = true;
-        this.network.sendDead();
-
-        // update and broadcast score
-        const prev = this.networkSync.scores.get(this.network.id) || { total: 0, lastRun: 0 };
-        const score = { total: prev.total + this.distance, lastRun: this.distance };
-        this.networkSync.scores.set(this.network.id, score);
-        this.network.sendScore(score.total, score.lastRun);
-        return;
-      }
-    }
   }
 
   /** @returns {import('../entities/remote-chicken.js').RemoteChicken[]} */
@@ -160,13 +206,13 @@ export class RunnerScene extends BaseScene {
   spawnObstacles() {
     const spawnEdge = this.cameraX + this.canvasW + 200;
     const obstacleSprites = this.assets.environment.obstacles;
-    const horizonY = this.horizonY;
+    const { rng } = this.world;
 
     while (this.nextSpawnX < spawnEdge) {
       const idx = this.nextSpawnIndex;
-      const hash = this.rng.hash(idx, 42, this.roundSeed);
+      const hash = rng.hash(idx, 42, this.roundSeed);
 
-      const gapHash = this.rng.hash(idx, 77, this.roundSeed);
+      const gapHash = rng.hash(idx, 77, this.roundSeed);
       const gap = MIN_GAP + (gapHash % (MAX_GAP - MIN_GAP));
 
       const approxSpeed = Math.min(
@@ -184,9 +230,9 @@ export class RunnerScene extends BaseScene {
         const tileset = obstacleSprites[spriteIdx];
         const worldX = this.nextSpawnX;
 
-        const midTile = (r) => 1 + (this.rng.hash(idx, r, this.roundSeed) % 2);
+        const midTile = (r) => 1 + (rng.hash(idx, r, this.roundSeed) % 2);
 
-        const variantHash = this.rng.hash(idx, 55, this.roundSeed);
+        const variantHash = rng.hash(idx, 55, this.roundSeed);
         const variant = variantHash % 3;
         let segments;
 
@@ -203,7 +249,7 @@ export class RunnerScene extends BaseScene {
         }
 
         this.obstacles.push(
-          new Obstacle(worldX, horizonY, tileset, this.tileScale, this.tileSize, segments),
+          new Obstacle(worldX, HORIZON_Y, tileset, TILE_SCALE, TILE_SIZE, segments),
         );
         this.consecutiveSpawned++;
       } else {
@@ -216,7 +262,7 @@ export class RunnerScene extends BaseScene {
   }
 
   render() {
-    this.renderBackground();
+    this.world.render(this.ctx, this.cameraX);
 
     // render obstacles
     for (const obstacle of this.obstacles) {
@@ -224,43 +270,44 @@ export class RunnerScene extends BaseScene {
     }
 
     // draw alive chickens sorted by y, offset by camera
-    const alive = this.getAliveRemotes();
-    const allChickens = this.gameOver ? alive : [this.chicken, ...alive];
-    this.renderChickens(allChickens);
+    const alive = this.racers.filter((chicken) => !chicken.dead);
+    this.renderChickens(alive, { racing: true, showNames: this.context.showRaceNames });
+
+    for (const puff of this.feathers.values()) puff.render(this.ctx, this.cameraX);
 
     // HUD: distance
     const ctx = this.ctx;
-    ctx.save();
-    ctx.font = "bold 16px DepartureMono";
-    ctx.textAlign = "right";
-    ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
-    const scoreText = `${this.distance}`;
-    const sw = ctx.measureText(scoreText).width;
-    ctx.fillRect(this.canvasW - sw - 24, 12, sw + 16, 24);
-    ctx.fillStyle = "#ffffff";
-    ctx.fillText(scoreText, this.canvasW - 16, 30);
-    ctx.restore();
+    drawTextPanel(ctx, `${this.distance}`, {
+      font: `bold 16px ${FONT}`,
+      align: "right",
+      x: this.canvasW - 6,
+      y: 24,
+      height: 28,
+      paddingX: 10,
+    });
 
     // game over banner
-    if (this.gameOver) {
-      const alive = this.getAliveRemotes();
-      ctx.save();
-      ctx.font = "bold 14px DepartureMono";
-      ctx.textAlign = "center";
+    if (this.chicken.dead) {
       const label = alive.length > 0
         ? `Game Over — ${this.distance} — Spectating...`
         : `Game Over — ${this.distance}`;
-      const tw = ctx.measureText(label).width;
-      const bx = (this.canvasW - tw) / 2 - 12;
-      ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
-      ctx.fillRect(bx, 8, tw + 24, 32);
-      ctx.fillStyle = "#ffffff";
-      ctx.fillText(label, this.canvasW / 2, 30);
+      drawTextPanel(ctx, label, {
+        font: `bold 14px ${FONT}`,
+        align: "center",
+        x: this.canvasW / 2,
+        y: 24,
+        height: 32,
+        paddingX: 12,
+      });
 
-      ctx.font = "10px DepartureMono";
-      ctx.fillStyle = "#595e66";
-      ctx.fillText("press Enter to return to the lobby", this.canvasW / 2, 52);
-      ctx.restore();
+      drawTextPanel(ctx, "press Enter to return to the lobby", {
+        font: `10px ${FONT}`,
+        align: "center",
+        x: this.canvasW / 2,
+        y: 56,
+        height: 22,
+        paddingX: 8,
+      });
     }
   }
 }
