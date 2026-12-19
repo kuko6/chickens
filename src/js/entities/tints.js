@@ -8,12 +8,44 @@ export const TINT_COLORS = [
   "rgba(255, 100, 200, 0.4)",   // pink
 ];
 
-const tintCanvas = document.createElement("canvas");
-const tintCtx = tintCanvas.getContext("2d");
+/** @type {Map<HTMLImageElement, Map<string, HTMLCanvasElement>>} painted frames by sprite sheet */
+const frameCache = new Map();
+
+/**
+ * Get one sprite frame with its tint. Every frame is painted only once, because repainting
+ * a shared canvas between draws is slow, most of all in Safari.
+ * @param {HTMLImageElement} sprite
+ * @param {number} frameX
+ * @param {number} frameY
+ * @param {number} width
+ * @param {number} height
+ * @param {string | null} tint
+ * @returns {HTMLCanvasElement}
+ */
+function tintedFrame(sprite, frameX, frameY, width, height, tint) {
+  let frames = frameCache.get(sprite);
+  if (!frames) frameCache.set(sprite, frames = new Map());
+
+  const key = `${frameX} ${frameY} ${tint}`;
+  let canvas = frames.get(key);
+  if (!canvas) {
+    // Tint at source resolution so fractional sprite sizing is not rasterized
+    // before the viewport applies its own scale.
+    canvas = Object.assign(document.createElement("canvas"), { width, height });
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(sprite, frameX, frameY, width, height, 0, 0, width, height);
+    if (tint) {
+      ctx.globalCompositeOperation = "source-atop";
+      ctx.fillStyle = tint;
+      ctx.fillRect(0, 0, width, height);
+    }
+    frames.set(key, canvas);
+  }
+  return canvas;
+}
 
 /**
  * Draw a sprite frame onto ctx with an optional color tint.
- * Uses an offscreen canvas for the tint compositing.
  * @param {CanvasRenderingContext2D} ctx
  * @param {HTMLImageElement} sprite
  * @param {number} frameX
@@ -29,20 +61,7 @@ const tintCtx = tintCanvas.getContext("2d");
  * @param {number} [alpha=1.0]
  */
 export function drawTintedSprite(ctx, sprite, frameX, frameY, spriteWidth, spriteHeight, x, y, drawWidth, drawHeight, facingRight, tint, alpha = 1.0) {
-  // Tint at source resolution so fractional sprite sizing is not rasterized
-  // before the viewport applies its own scale.
-  tintCanvas.width = spriteWidth;
-  tintCanvas.height = spriteHeight;
-  tintCtx.clearRect(0, 0, spriteWidth, spriteHeight);
-  tintCtx.imageSmoothingEnabled = false;
-  tintCtx.drawImage(sprite, frameX, frameY, spriteWidth, spriteHeight, 0, 0, spriteWidth, spriteHeight);
-
-  if (tint) {
-    tintCtx.globalCompositeOperation = "source-atop";
-    tintCtx.fillStyle = tint;
-    tintCtx.fillRect(0, 0, spriteWidth, spriteHeight);
-    tintCtx.globalCompositeOperation = "source-over";
-  }
+  const frame = tintedFrame(sprite, frameX, frameY, spriteWidth, spriteHeight, tint);
 
   ctx.save();
   ctx.imageSmoothingEnabled = false;
@@ -51,9 +70,9 @@ export function drawTintedSprite(ctx, sprite, frameX, frameY, spriteWidth, sprit
   if (!facingRight) {
     ctx.translate(x + drawWidth, y);
     ctx.scale(-1, 1);
-    ctx.drawImage(tintCanvas, 0, 0, drawWidth, drawHeight);
+    ctx.drawImage(frame, 0, 0, drawWidth, drawHeight);
   } else {
-    ctx.drawImage(tintCanvas, x, y, drawWidth, drawHeight);
+    ctx.drawImage(frame, x, y, drawWidth, drawHeight);
   }
 
   ctx.restore();
