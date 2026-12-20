@@ -55,9 +55,7 @@ export class RemoteChicken extends BaseChicken {
 
     // discrete states — apply immediately
     this.facingRight = state.f;
-    this.isMoving = state.m;
-    this.isJumping = state.j;
-    this.isGliding = state.g;
+    this.pose = state.p;
 
     // the count starts over when the player changes scenes, so only react when it goes up
     if (state.c > this.cluckCount) this.startCluck();

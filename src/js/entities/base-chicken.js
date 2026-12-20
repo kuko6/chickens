@@ -22,9 +22,8 @@ export class BaseChicken {
     this.height = this.spriteHeight * CHICKEN_SPRITE_SCALE;
 
     this.facingRight = true;
-    this.isMoving = false;
-    this.isJumping = false;
-    this.isGliding = false;
+    /** @type {"idle" | "peck" | "run" | "jump" | "glide"} animation to draw */
+    this.pose = "idle";
     this.dead = false; // out of the current race
 
     this.currentFrame = 0;
@@ -93,19 +92,12 @@ export class BaseChicken {
 
   /**
    * Draw the chicken sprite with optional color tint and cluck animation.
-   * Selects the correct animation frame based on current state (idle/run/jump/glide).
    * @param {CanvasRenderingContext2D} ctx
    */
   render(ctx) {
     const set = this.assets.spriteSets[this.spriteSetName];
 
-    let state;
-    if (this.isGliding) state = "glide";
-    else if (this.isJumping) state = "jump";
-    else if (this.isMoving) state = "run";
-    else state = "idle";
-
-    const anim = set.animations[state];
+    const anim = set.animations[this.pose];
     const frameX = (this.currentFrame % anim.frames) * this.spriteWidth;
     const frameY = anim.row * this.spriteHeight;
 

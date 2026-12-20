@@ -42,7 +42,7 @@ function startRace() {
   scene.roundSeed = 7;
   scene.enter();
 
-  const state = (x, rest) => ({ x, y: 250, a: 0, f: true, m: true, j: false, g: false, c: 0, fr: 0, ...rest });
+  const state = (x, rest) => ({ x, y: 250, a: 0, f: true, p: "run", c: 0, fr: 0, ...rest });
   let x = scene.chicken.x;
   const overrides = { 2: {}, 3: {} };
   const tick = (count = 1) => {

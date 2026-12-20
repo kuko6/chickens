@@ -1,5 +1,6 @@
 import { CHICKEN_MOVEMENT_SCALE } from "./chicken-scale.js";
 import { BaseChicken } from "./base-chicken.js";
+import { IdlePeck } from "./idle-peck.js";
 
 export class Chicken extends BaseChicken {
   /**
@@ -17,6 +18,9 @@ export class Chicken extends BaseChicken {
     this.speedY = 3 * CHICKEN_MOVEMENT_SCALE;
     this.velocityX = 0;
     this.velocityY = 0;
+    this.isMoving = false;
+    this.isJumping = false;
+    this.isGliding = false;
     // Preserve the back edge of the walkable area at the chicken’s feet.
     this.minY = 236 - this.height;
     this.maxY = bounds.height - this.height;
@@ -45,6 +49,8 @@ export class Chicken extends BaseChicken {
     this.frameDelay = 4;
 
     this.cluckCount = 0; // other players cluck when it goes up
+
+    this.peck = new IdlePeck();
 
     // when true, chicken always faces right and plays run animation
     this.autoRun = false;
@@ -152,5 +158,22 @@ export class Chicken extends BaseChicken {
         this.currentFrame = (this.currentFrame + 1) % 2;
       }
     }
+
+    if (this.isMoving || this.isJumping || this.cluck) {
+      this.peck.reset();
+    } else {
+      this.peck.update();
+      if (this.peck.active) this.currentFrame = this.peck.frame;
+    }
+
+    this.pose = this.#choosePose();
+  }
+
+  #choosePose() {
+    if (this.isGliding) return "glide";
+    if (this.isJumping) return "jump";
+    if (this.isMoving) return "run";
+    if (this.peck.active) return "peck";
+    return "idle";
   }
 }

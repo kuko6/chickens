@@ -18,6 +18,7 @@ const ANIMATIONS = {
   glide: { row: 1, frames: 2 },
   jump: { row: 2, frames: 1 },
   run: { row: 3, frames: 2 },
+  peck: { row: 5, frames: 4 },
 };
 
 // calls are the start and end of the loud parts of the sound, in 60 FPS ticks
