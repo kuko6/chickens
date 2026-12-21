@@ -3,6 +3,7 @@ globalThis.document = { createElement: () => ({ getContext: () => ({}) }) };
 const { Chicken } = await import("./chicken.js");
 const { RemoteChicken } = await import("./remote-chicken.js");
 delete globalThis.document;
+import { Cluck } from "./cluck.js";
 import { Obstacle } from "./obstacle.js";
 import { CHICKEN_MOVEMENT_SCALE } from "./chicken-scale.js";
 
@@ -65,7 +66,7 @@ Deno.test("small chicken collides on the ground and clears fences while jumping"
 
 Deno.test("a remote chicken dies exactly where the player crashed", () => {
   const remote = new RemoteChicken(assets);
-  const state = { x: 900, y: 250, a: 0, f: true, m: true, j: false, g: false, c: 0, fr: 0 };
+  const state = { x: 900, y: 250, a: 0, f: true, p: "run", c: 0, fr: 0 };
   remote.applyState(state);
   remote.applyState({ ...state, x: 960, y: 260, a: -4, dead: true });
   remote.interpolate();
@@ -90,7 +91,7 @@ Deno.test("holding cluck repeats it, and other players hear every one", () => {
   });
   const chicken = new Chicken({ isDown: (key) => key === "cluck" }, cluckAssets(() => localPlays++), bounds);
   const remote = new RemoteChicken(cluckAssets(() => remotePlays++));
-  const state = () => ({ x: 0, y: 250, a: 0, f: true, m: false, j: false, g: false, c: chicken.cluckCount, fr: 0 });
+  const state = () => ({ x: 0, y: 250, a: 0, f: true, p: "idle", c: chicken.cluckCount, fr: 0 });
 
   remote.applyState(state());
   let stretched = 0;
@@ -109,4 +110,62 @@ Deno.test("holding cluck repeats it, and other players hear every one", () => {
   // back in the lobby the count starts over
   remote.applyState({ ...state(), c: 0 });
   if (remotePlays !== localPlays) throw Error("Scene change caused a cluck");
+});
+
+Deno.test("cluck marks show only during a call and alternate short and long", () => {
+  const cluck = new Cluck([[2, 20]]);
+  const frames = [];
+  for (let tick = 0; tick < 21; tick++) {
+    frames.push(cluck.markFrame);
+    cluck.update();
+  }
+  const expected = [null, null, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, null];
+  if (JSON.stringify(frames) !== JSON.stringify(expected)) {
+    throw Error(`Expected frames ${JSON.stringify(expected)}, got ${JSON.stringify(frames)}`);
+  }
+});
+
+Deno.test("idle chicken pecks, repeats, and stops as soon as the player acts", () => {
+  let held = null;
+  const sprite = { spriteWidth: 20, spriteHeight: 20, cluck: { calls: [[2, 5]], sound: { play: () => Promise.resolve() } } };
+  const chicken = new Chicken({ isDown: (key) => key === held }, { spriteSets: { default: sprite } }, bounds);
+  const tickUntil = (pecking, limit) => {
+    for (let i = 1; i <= limit; i++) {
+      chicken.update(1 / 60);
+      if ((chicken.pose === "peck") === pecking) return i;
+    }
+    throw Error(`Pecking did not become ${pecking} within ${limit} ticks`);
+  };
+
+  const { x, y } = chicken;
+  near(tickUntil(true, 1000), 480);
+  tickUntil(false, 200);
+  near(chicken.currentFrame, 0);
+  tickUntil(true, 540);
+  near(chicken.x, x);
+  near(chicken.y, y);
+
+  for (const key of ["right", "up", "jump", "cluck"]) {
+    held = key;
+    chicken.update(1 / 60);
+    if (chicken.pose === "peck") throw Error(`${key} did not cancel pecking`);
+    held = null;
+    tickUntil(true, 1000);
+  }
+});
+
+Deno.test("running chicken never pecks and remote chickens mirror pecking", () => {
+  const runner = new Chicken({ isDown: () => false }, assets, bounds);
+  runner.autoRun = true;
+  for (let i = 0; i < 2000; i++) {
+    runner.update(1 / 60);
+    if (runner.pose === "peck") throw Error("Pecked during a run");
+  }
+
+  const remote = new RemoteChicken(assets);
+  const state = { x: 0, y: 0, a: 0, f: true, p: "idle", c: 0, fr: 2 };
+  remote.applyState({ ...state, p: "peck" });
+  if (remote.pose !== "peck" || remote.currentFrame !== 2) throw Error("Peck not mirrored");
+  remote.applyState({ ...state, p: "idle", fr: 0 });
+  if (remote.pose === "peck") throw Error("Peck did not end");
 });
