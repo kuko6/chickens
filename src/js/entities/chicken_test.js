@@ -3,6 +3,7 @@ globalThis.document = { createElement: () => ({ getContext: () => ({}) }) };
 const { Chicken } = await import("./chicken.js");
 const { RemoteChicken } = await import("./remote-chicken.js");
 delete globalThis.document;
+import { Cluck } from "./cluck.js";
 import { Obstacle } from "./obstacle.js";
 import { CHICKEN_MOVEMENT_SCALE } from "./chicken-scale.js";
 
@@ -109,6 +110,19 @@ Deno.test("holding cluck repeats it, and other players hear every one", () => {
   // back in the lobby the count starts over
   remote.applyState({ ...state(), c: 0 });
   if (remotePlays !== localPlays) throw Error("Scene change caused a cluck");
+});
+
+Deno.test("cluck marks show only during a call and alternate short and long", () => {
+  const cluck = new Cluck([[2, 20]]);
+  const frames = [];
+  for (let tick = 0; tick < 21; tick++) {
+    frames.push(cluck.markFrame);
+    cluck.update();
+  }
+  const expected = [null, null, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, null];
+  if (JSON.stringify(frames) !== JSON.stringify(expected)) {
+    throw Error(`Expected frames ${JSON.stringify(expected)}, got ${JSON.stringify(frames)}`);
+  }
 });
 
 Deno.test("idle chicken pecks, repeats, and stops as soon as the player acts", () => {

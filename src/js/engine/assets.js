@@ -18,6 +18,7 @@ const ANIMATIONS = {
   glide: { row: 1, frames: 2 },
   jump: { row: 2, frames: 1 },
   run: { row: 3, frames: 2 },
+  cluck: { row: 4, frames: 2 },
   peck: { row: 5, frames: 4 },
 };
 

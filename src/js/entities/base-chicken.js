@@ -108,7 +108,12 @@ export class BaseChicken {
     ctx.save();
     this.cluck?.transform(ctx, this);
     drawTintedSprite(ctx, set.spriteSheet, frameX, frameY, this.spriteWidth, this.spriteHeight, this.x, drawY, drawWidth, drawHeight, this.facingRight, this.tint, this.opacity);
-    this.cluck?.renderMarks(ctx, this);
+    const markFrame = this.cluck?.markFrame;
+    if (markFrame != null) {
+      const cluckAnim = set.animations.cluck;
+      const markX = this.facingRight ? this.x + this.width : this.x - this.width;
+      drawTintedSprite(ctx, set.spriteSheet, markFrame * this.spriteWidth, cluckAnim.row * this.spriteHeight, this.spriteWidth, this.spriteHeight, markX, drawY, drawWidth, drawHeight, this.facingRight, null, this.opacity);
+    }
     ctx.restore();
   }
 
